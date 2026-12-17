@@ -29,3 +29,39 @@ alias openspec-dash='watch -c -n 5 "FORCE_COLOR=1 openspec view"'
 alias pap-briefing='cd ~/proj/pap && claude /briefing'
 alias pa-briefing='cd ~/oned/proj/pa && claude /briefing'
 alias brettspiele-bochum='~/proj/dotfiles/claude/skills/brettspiele-bochum/scripts/suche.py'
+
+# repo <name>: Repo aus repos.txt nach ~/proj klonen (falls nötig) und hineinwechseln.
+# _repo_list gibt "<name> <url>" aus; mehrfach vorkommende Namen als <owner>-<name>.
+_repo_list() {
+    awk '{ sub(/\r$/, "") }
+         !NF || /^#/ { next }
+         { n = split($1, p, /[\/:]/); name = p[n]; sub(/\.git$/, "", name)
+           urls[++c] = $1; names[c] = name; owners[c] = p[n-1]; count[name]++ }
+         END { for (i = 1; i <= c; i++)
+                   print (count[names[i]] > 1 ? owners[i] "-" : "") names[i], urls[i] }' \
+        "$HOME/oned/proj/repos.txt"
+}
+
+repo() {
+    if [ -z "$1" ]; then
+        _repo_list | cut -d' ' -f1 | sort -f
+        return
+    fi
+    local url dir="$HOME/proj/$1"
+    url="$(_repo_list | awk -v name="$1" '$1 == name { print $2; exit }')"
+    if [ -z "$url" ]; then
+        echo "repo: '$1' nicht in repos.txt gefunden" >&2
+        return 1
+    fi
+    [ -d "$dir" ] || git clone "$url" "$dir" || return
+    cd "$dir"
+}
+
+if [ -n "$ZSH_VERSION" ]; then
+    command -v compdef >/dev/null || { autoload -Uz compinit && compinit; }
+    _repo() { compadd -- $(_repo_list | cut -d' ' -f1); }
+    compdef _repo repo
+elif [ -n "$BASH_VERSION" ]; then
+    _repo() { COMPREPLY=($(compgen -W "$(_repo_list | cut -d' ' -f1)" -- "$2")); }
+    complete -F _repo repo
+fi
